@@ -288,13 +288,21 @@ export class World implements Port {
 /** The same world over HTTP, on a free port of this machine. Gives its base URL. */
 export async function serve(world: World): Promise<string> {
   const server = createServer((request, response) => {
-    if (request.method === "POST") {
+    const { pathname, searchParams: asked } = new URL(
+      request.url ?? "",
+      "http://mock",
+    );
+    const route = `${request.method} ${pathname}`;
+    if (route === "POST /api/submit-assessment") {
       let sent = "";
       request.on("data", (chunk: Buffer) => (sent += chunk.toString()));
       request.on("end", () => response.end(marks(sent)));
       return;
     }
-    const asked = new URL(request.url ?? "", "http://mock").searchParams;
+    if (route !== "GET /api/patients") {
+      response.writeHead(404).end();
+      return;
+    }
     const page = Number(asked.get("page") ?? 1);
     const reply = world.reply(page, Number(asked.get("limit") ?? 5));
     if (!reply.ok) {

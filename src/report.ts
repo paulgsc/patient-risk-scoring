@@ -82,7 +82,7 @@ export function makeReport(whole: CompleteDataset): Report {
   const rows = patients.map(rowOf);
   const idsWhere = (keep: (row: Row) => boolean) =>
     rows.filter(keep).map((row) => row.patient_id);
-  return {
+  const made: Omit<Report, typeof reported> = {
     source,
     startedUnix,
     reads,
@@ -98,7 +98,8 @@ export function makeReport(whole: CompleteDataset): Report {
         (field) => `${record.id} ${field}: ${showReading(record[field])}`,
       ),
     ),
-  } as Omit<Report, typeof reported> as Report;
+  };
+  return made as Report;
 }
 
 const hasFever = ({ record: { temperature } }: Settled) =>

@@ -17,7 +17,7 @@ npm run check                                 # formatting, types and tests
 
 npm run cli -- mock runs/a                    # our own unreliable API, on this machine
 npm run cli -- replay runs/a                  # the same report, from the saved replies
-npm run cli -- scores runs/a                  # the lists and every score, as JSON
+npm run --silent cli -- scores runs/a         # the lists and every score, as JSON
 ```
 
 For the real API, copy `.env.example` to `.env` and fill in the address and the key.
@@ -27,7 +27,7 @@ npm run cli -- collect runs/live --live
 npm run cli -- submit runs/live --confirm <digest> --live   # uses one of the attempts
 ```
 
-`.env` and `runs/` are git-ignored.
+Each run needs a new folder. `.env` and `runs/` are git-ignored.
 
 ## How it works
 
@@ -66,16 +66,24 @@ What always holds, and what holds it:
 
 ## How I verified this
 
+**By hand: nothing**
+
+I didn't check any score or list by hand, and I didn't review the code line by line. That was
+the point: I wanted to find out whether AI, directed only by talking, could get this right in
+the three attempts allowed. Everything below was done by AI and by the programs it wrote, so
+judge it as that. What a person would have caught and these checks didn't is what I want to
+learn from the result.
+
 **Against the real API**
 
-- Read, never submitted. The program read the list four times in one run, the Rust version
+- The program read the list four times in one run, the Rust version
   below did the same, and one more read used the API's smaller default page. All nine reads
   gave the same records and the same three lists.
 - The API sent 429, 502, 503, a reply in a second format and, once, a web page asking if this
   was a browser. The program asked again after each of the first four, and stopped at the last
   without giving lists. Soon after, the same request was answered as usual.
 
-**Edge cases I tried on purpose**
+**Edge cases tried on purpose**
 
 - Every boundary of every band, blood pressures whose halves fall in different stages, and
   each invalid value the brief names, sent through the whole program rather than straight to
@@ -84,9 +92,9 @@ What always holds, and what holds it:
   shuffled pages and dropped readings. The patients are built from the scores they should get,
   so the right answer doesn't come from the code being tested. About 800 finish, all with the
   right lists, and the rest stop and give none.
-- Timeouts, dropped connections, half a body, an endless body and redirects, over real sockets.
+- Timeouts, dropped connections, half a body, a body that is too large and redirects, over real sockets.
 
-**Two implementations**
+**Two implementations** (the other two programs and the real replies aren't in this repository)
 
 - I had this built in Rust first and then ported. On the saved real replies the two give the
   same scores byte for byte. On 3,000 simulated APIs they finish or stop on the same ones,
@@ -98,6 +106,9 @@ What always holds, and what holds it:
 
 - I had the code broken on purpose in 14 ways, such as `> 65` made `>= 65`, reading the list
   once instead of four times, or following redirects. Each one failed at least one test.
+- Then a second AI, given only the brief and the repository, tried its own breaks. The tests
+  missed several: a renamed key header, a wrong path, and a command that sent twice. The code
+  was right, but nothing would have noticed if it weren't. Tests now cover all of those.
 
 **With more time**
 

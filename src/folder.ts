@@ -3,12 +3,18 @@
  * alone, and a submission is always built from one.
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { NoReply, RawReply, Sent } from "./answer.ts";
 import type { Source } from "./collect.ts";
 import type { Port } from "./port.ts";
 import { isObject } from "./record.ts";
 import { err, ok } from "./result.ts";
+import {
+  outcomeOf,
+  showOutcome,
+  type Confirmed,
+  type Outcome,
+} from "./ticket.ts";
 
 interface Run {
   readonly source: Source;
@@ -63,8 +69,9 @@ export class SavingPort implements Port {
 
   /** Rejects if the folder exists already, or can't be made. */
   static async create(port: Port, folder: string): Promise<SavingPort> {
-    await mkdir(dirname(folder), { recursive: true });
-    await mkdir(folder);
+    if ((await mkdir(folder, { recursive: true })) === undefined) {
+      throw new Error(`${folder} exists already; each run needs a new folder`);
+    }
     const run: Run = { source: port.source, started_unix: port.startedUnix };
     await writeWhole(join(folder, "run.json"), JSON.stringify(run));
     return new SavingPort(port, folder);
@@ -171,15 +178,23 @@ export class SavedPort implements Port {
 }
 
 /**
- * Marks the folder as submitted, before sending. It works once per folder, so
- * an unclear submission can't be sent again from it.
+ * Submits a folder's lists. The folder is marked before sending, and it can be
+ * marked once, so an unclear submission can't be sent again from it.
  */
-export async function markSubmitted(folder: string, body: string) {
-  await writeFile(join(folder, "submitted.json"), body, {
-    flag: "wx",
-    flush: true,
-  });
+export async function submitOnce(
+  folder: string,
+  confirmed: Confirmed,
+  send: (confirmed: Confirmed) => Promise<Sent>,
+): Promise<Outcome> {
+  const marker = join(folder, "submitted.json");
+  try {
+    await writeFile(marker, confirmed.body, { flag: "wx", flush: true });
+  } catch (error) {
+    throw new Error(
+      `not sent: this folder may have been submitted already (${String(error)})`,
+    );
+  }
+  const outcome = outcomeOf(await send(confirmed));
+  await writeWhole(join(folder, "outcome.txt"), showOutcome(outcome));
+  return outcome;
 }
-
-export const saveOutcome = (folder: string, told: string) =>
-  writeWhole(join(folder, "outcome.txt"), told);

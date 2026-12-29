@@ -4,12 +4,12 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer, type AddressInfo, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
-import { markSubmitted, SavedPort, SavingPort } from "../src/folder.ts";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SavedPort, SavingPort, submitOnce } from "../src/folder.ts";
 import { ApiKey, Http } from "../src/http.ts";
 import { serve, World } from "../src/mock.ts";
 import { collect } from "../src/port.ts";
-import { makeReport } from "../src/report.ts";
+import { makeReport, showReport } from "../src/report.ts";
 import { DEFAULT_POLICY } from "../src/retry.ts";
 import { confirm, makeTicket, outcomeOf } from "../src/ticket.ts";
 
@@ -31,6 +31,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   for (const server of servers.splice(0)) server.close();
   await rm(place, { recursive: true });
 });
@@ -83,7 +84,7 @@ it("the client tells each way of failing apart", async () => {
   });
 });
 
-it("an endless body is dropped", async () => {
+it("a body that is too large is dropped", async () => {
   const huge = await rawServer(
     `HTTP/1.1 200 OK\r\n\r\n${"x".repeat(3 * 1024 * 1024)}`,
   );
@@ -141,7 +142,7 @@ it("a run never writes over another", async () => {
   const folder = join(place, "run");
   await SavingPort.create(World.with(PATIENTS), folder);
   await expect(SavingPort.create(World.with(PATIENTS), folder)).rejects.toThrow(
-    "EEXIST",
+    "needs a new folder",
   );
 });
 
@@ -205,9 +206,76 @@ it("a submission that is refused says so", async () => {
   expect(outcome).toEqual({ kind: "refused", status: 422, body: "why" });
 });
 
-it("a folder is submitted once", async () => {
-  await markSubmitted(place, "{}");
-  await expect(markSubmitted(place, "{}")).rejects.toThrow("EEXIST");
+it("a folder is submitted once, and keeps what came of it", async () => {
+  const server = await rawServer("HTTP/1.1 500 Oops\r\n\r\nlost");
+  const once = async () =>
+    submitOnce(place, await confirmed(), (it) => http(server.base).submit(it));
+  expect((await once()).kind).toBe("unknown");
+  await expect(once()).rejects.toThrow("submitted already");
+  expect(server.asked()).toBe(1);
+  expect(await readFile(join(place, "outcome.txt"), "utf8")).toContain("lost");
+});
+
+/** What `fetch` is given, by a client for the real address. */
+async function liveRequests(use: (http: Http) => Promise<unknown>) {
+  const sent: Request[] = [];
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+    sent.push(new Request(url, init));
+    return Promise.resolve(new Response("{}"));
+  });
+  const key = new ApiKey("the-key");
+  const base = "https://example.test/api/";
+  await use(new Http({ source: "live", base, key }));
+  return Promise.all(
+    sent.map(async (it) => ({
+      asked: `${it.method} ${it.url}`,
+      key: it.headers.get("x-api-key"),
+      type: it.headers.get("content-type"),
+      redirect: it.redirect,
+      body: await it.text(),
+    })),
+  );
+}
+
+const ALWAYS = {
+  key: "the-key",
+  type: "application/json",
+  redirect: "manual",
+};
+
+it("a page is asked for exactly as the brief says", async () => {
+  const { pageSize } = DEFAULT_POLICY;
+  const sent = await liveRequests((it) => it.fetchPage(2, pageSize));
+  expect(sent).toEqual([
+    {
+      ...ALWAYS,
+      asked: "GET https://example.test/api/patients?page=2&limit=20",
+      body: "",
+    },
+  ]);
+});
+
+it("a submission is sent exactly as the brief says", async () => {
+  // Real data can only come from the real API, so the source is stated here.
+  const whole = await collect(World.with(PATIENTS), QUICK);
+  if (!whole.ok) throw new Error(whole.error.kind);
+  const report = makeReport({ ...whole.value, source: "live" });
+  expect(showReport(report)).toContain("1 patients from the live API");
+  const made = makeTicket(report);
+  const right = confirm(made, "live", made.digest);
+  if (!right.ok) throw new Error(right.error);
+  expect(await liveRequests((it) => it.submit(right.value))).toEqual([
+    {
+      ...ALWAYS,
+      asked: "POST https://example.test/api/submit-assessment",
+      body: made.body,
+    },
+  ]);
+});
+
+it("lists from the mock are never sent to the real address", async () => {
+  const mocked = await confirmed();
+  expect(await liveRequests((it) => it.submit(mocked))).toEqual([]);
 });
 
 /** The command, with these settings and no others of ours. */
@@ -235,6 +303,21 @@ it("the real API needs the live flag, an address and a key", async () => {
   expect(noUrl.errors).toContain("ASSESSMENT_API_URL is not set");
   expect(noKey.errors).toContain("ASSESSMENT_API_KEY is not set");
   expect(await readdir(place)).toEqual([]);
+});
+
+it("wrong options are told in one line", async () => {
+  const folder = join(place, "run");
+  const told = await Promise.all([
+    command(["mock", folder, "--sed", "3"]),
+    command(["mock", folder, "--seed"]),
+    command(["mock", folder, "--seed", "x"]),
+    command(["mock"]),
+  ]);
+  for (const { code, errors } of told) {
+    expect(code).toBe(1);
+    expect(errors).toMatch(/^Stopped: /);
+    expect(errors).not.toContain("    at ");
+  }
 });
 
 it("the whole path works against the mock", async () => {

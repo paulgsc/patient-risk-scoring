@@ -221,6 +221,9 @@ it.each([
   ["age", 700, 2],
   ["age", -5, 0],
   ["temperature", 38.6, 0],
+  ["temperature", 89.9, 0],
+  ["temperature", 110.1, 2],
+  ["age", 121, 2],
   ["temperature", 986, 2],
   ["blood_pressure", "900/70", 3],
 ])(

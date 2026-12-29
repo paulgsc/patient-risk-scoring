@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 import type { Source } from "./collect.ts";
 import { showStop } from "./collect.ts";
-import { markSubmitted, SavedPort, saveOutcome, SavingPort } from "./folder.ts";
+import { SavedPort, SavingPort, submitOnce } from "./folder.ts";
 import { ApiKey, Http, type Address } from "./http.ts";
 import { serve, World } from "./mock.ts";
 import { collect, type Port } from "./port.ts";
@@ -16,14 +16,13 @@ import { DEFAULT_POLICY, type Policy } from "./retry.ts";
 import {
   confirm,
   makeTicket,
-  outcomeOf,
   showNotConfirmed,
   showOutcome,
 } from "./ticket.ts";
 
 const USAGE = `Usage: npm run cli -- <command> <folder> [options]
 
-  mock <folder> [--seed <n>]      read our own unreliable API, on this machine
+  mock <folder> [--seed <n>]      read our own unreliable API into a new folder
   collect <folder> --live         read the real API into a new folder, and report
   replay <folder>                 report again from a saved folder; no network
   scores <folder>                 the lists and every score, as JSON
@@ -31,16 +30,6 @@ const USAGE = `Usage: npm run cli -- <command> <folder> [options]
                                   submit a saved folder's lists, once
 
   --also-known <name>             a field you have looked at that doesn't score`;
-
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    live: { type: "boolean", default: false },
-    seed: { type: "string", default: "4" },
-    confirm: { type: "string" },
-    "also-known": { type: "string", multiple: true, default: [] },
-  },
-});
 
 /** From the environment, never from an argument. */
 function setting(name: string): string {
@@ -69,26 +58,34 @@ async function report(port: Port, policy: Policy): Promise<Report> {
 const show = (made: Report) =>
   console.log(`${showReport(made)}\nDigest: ${makeTicket(made).digest}`);
 
-async function submit(folder: string, typed: string, policy: Policy) {
+async function submit(
+  folder: string,
+  typed: string,
+  to: Source,
+  policy: Policy,
+) {
   const made = await report(await SavedPort.open(folder), policy);
   show(made);
-  const to: Source = values.live ? "live" : "mock";
   const confirmed = confirm(makeTicket(made), to, typed);
   if (!confirmed.ok) throw new Error(showNotConfirmed(confirmed.error));
-  const http = new Http(values.live ? live() : await mock(1));
-  try {
-    await markSubmitted(folder, confirmed.value.body);
-  } catch (error) {
-    throw new Error(
-      `not sent: this folder may have been submitted already (${String(error)})`,
-    );
-  }
-  const told = showOutcome(outcomeOf(await http.submit(confirmed.value)));
-  console.log(told);
-  await saveOutcome(folder, told);
+  const http = new Http(to === "live" ? live() : await mock(1));
+  const outcome = await submitOnce(folder, confirmed.value, (it) =>
+    http.submit(it),
+  );
+  console.log(showOutcome(outcome));
+  if (outcome.kind !== "accepted") process.exitCode = 1;
 }
 
 async function run(): Promise<void> {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      live: { type: "boolean", default: false },
+      seed: { type: "string", default: "4" },
+      confirm: { type: "string" },
+      "also-known": { type: "string", multiple: true, default: [] },
+    },
+  });
   const [command, folder, ...extra] = positionals;
   if (!command || !folder || extra.length > 0) throw new Error(USAGE);
   const policy = { ...DEFAULT_POLICY, alsoKnown: values["also-known"] };
@@ -123,7 +120,12 @@ async function run(): Promise<void> {
     case "submit":
       if (!values.confirm)
         throw new Error("--confirm needs the report's digest");
-      return submit(folder, values.confirm, policy);
+      return submit(
+        folder,
+        values.confirm,
+        values.live ? "live" : "mock",
+        policy,
+      );
     default:
       throw new Error(USAGE);
   }

@@ -37,7 +37,7 @@ function parseNumber(text: string): Finite | null {
 }
 
 /** "120/80", with spaces allowed around either number. */
-export function parseBloodPressure(text: string): BloodPressure | null {
+function parseBloodPressure(text: string): BloodPressure | null {
   const halves = text.split("/");
   if (halves.length !== 2) return null;
   const [systolic, diastolic] = halves.map(parseNumber);
@@ -45,29 +45,46 @@ export function parseBloodPressure(text: string): BloodPressure | null {
   return { systolic, diastolic } as BloodPressure;
 }
 
-export const parseTemperature = (text: string) =>
-  parseNumber(text) as Temperature | null;
+/** Text and numbers, each made into one kind of measurement. */
+export interface Reader<T> {
+  readonly fromText: (text: string) => T | null;
+  readonly fromNumber: (sent: Finite) => T | null;
+}
 
-export const parseAge = (text: string) => parseNumber(text) as Age | null;
+export const BLOOD_PRESSURE: Reader<BloodPressure> = {
+  fromText: parseBloodPressure,
+  // One number can't be both halves.
+  fromNumber: () => null,
+};
+
+export const TEMPERATURE: Reader<Temperature> = {
+  fromText: (text) => parseNumber(text) as Temperature | null,
+  fromNumber: (sent) => sent as Temperature,
+};
+
+export const AGE: Reader<Age> = {
+  fromText: (text) => parseNumber(text) as Age | null,
+  fromNumber: (sent) => sent as Age,
+};
 
 /**
  * Reads what was sent for one measurement. A list or an object gives "nested":
  * the reply has a shape we don't know, which says nothing about the patient.
  */
-export function readReading<T extends Temperature | Age | BloodPressure>(
+export function readReading<T>(
   sent: unknown,
-  parse: (text: string) => T | null,
-  takesNumbers: boolean,
+  read: Reader<T>,
 ): Reading<T> | "nested" {
   if (sent === undefined || sent === null) return { kind: "missing" };
   if (typeof sent === "object") return "nested";
   if (typeof sent === "string" && sent.trim() === "") {
     return { kind: "missing" };
   }
-  if (typeof sent === "number" && takesNumbers && Number.isFinite(sent)) {
-    return { kind: "valid", value: sent as T };
+  let value: T | null = null;
+  if (typeof sent === "string") value = read.fromText(sent);
+  else if (typeof sent === "number" && Number.isFinite(sent)) {
+    value = read.fromNumber(sent);
   }
-  const value = typeof sent === "string" ? parse(sent) : null;
   return value === null
     ? { kind: "malformed", raw: String(sent) }
     : { kind: "valid", value };

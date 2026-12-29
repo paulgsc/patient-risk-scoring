@@ -141,6 +141,8 @@ export function step(
       whole: { source, startedUnix, reads, patients } as CompleteDataset,
     };
   }
+  // More reads can settle a value seen once. They can't settle two values, but
+  // they show the person how often each came.
   return whole.length < policy.mostReads
     ? request(next, pause, policy)
     : {

@@ -1,7 +1,7 @@
 # Gaps
 
-What the brief doesn't settle, what I chose, and why it matters. Tests for the rules have
-names that begin with `gap:`.
+What the brief doesn't settle, what I chose, and why it matters. Most tests for the rules
+have names that begin with `gap:`.
 
 ## Rules the brief leaves open
 
@@ -36,7 +36,7 @@ names that begin with `gap:`.
 | A renamed or nested field                                    | Guess | Asked again; if it stays, no lists                                                    |
 | Patients moving between pages; a wrong total                 | Guess | The read starts again; after four restarts, no lists                                  |
 | A reading that is there in some reads and not others         | Guess | Used if two reads gave it; shown                                                      |
-| A reading that differs between reads                         | Guess | Up to eight reads; if they still differ, no lists, and each difference is told        |
+| A reading that differs between reads                         | Guess | No lists. It reads eight times first, to tell how often each value came               |
 | `Retry-After` as a date, or very long                        | Guess | Obeyed up to three minutes, then the run stops                                        |
 
 A few reads on one evening don't settle the guesses, so their rules and tests stay.

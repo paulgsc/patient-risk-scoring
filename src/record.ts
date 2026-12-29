@@ -3,9 +3,9 @@
  * reading, is a shape we don't know, never a missing reading.
  */
 import {
-  parseAge,
-  parseBloodPressure,
-  parseTemperature,
+  AGE,
+  BLOOD_PRESSURE,
+  TEMPERATURE,
   readReading,
   type Age,
   type BloodPressure,
@@ -70,19 +70,15 @@ export function readRecord(
     );
   }
 
-  const blood_pressure = readReading(
-    sent["blood_pressure"],
-    parseBloodPressure,
-    false,
-  );
+  const blood_pressure = readReading(sent["blood_pressure"], BLOOD_PRESSURE);
   if (blood_pressure === "nested") {
     return unknownShape("blood_pressure is nested", sent);
   }
-  const temperature = readReading(sent["temperature"], parseTemperature, true);
+  const temperature = readReading(sent["temperature"], TEMPERATURE);
   if (temperature === "nested") {
     return unknownShape("temperature is nested", sent);
   }
-  const age = readReading(sent["age"], parseAge, true);
+  const age = readReading(sent["age"], AGE);
   if (age === "nested") return unknownShape("age is nested", sent);
 
   const numbers = { age, temperature };
