@@ -74,6 +74,14 @@ the three attempts allowed. Everything below was done by AI and by the programs 
 judge it as that. What a person would have caught and these checks didn't is what I want to
 learn from the result.
 
+**The result**
+
+- One submission, the first of three: 100 out of 100. The prediction written down just before
+  it was the same score, the same three marks and nothing listed as wrong.
+- What that doesn't show: the real data had none of the hard cases in [GAPS.md](GAPS.md), so
+  those rules were never marked. A 28-line script, run on the same saved replies, gives the
+  same three lists. The rest of this program is for the days the API is worse than it was.
+
 **Against the real API**
 
 - The program read the list four times in one run, the Rust version
