@@ -4,17 +4,128 @@ Reads a paginated patient API that sometimes fails, scores each patient's risk f
 pressure, temperature and age, and lists who is high risk, who has a fever and whose data is
 bad. All of the data is simulated.
 
-Work in progress: this commit is the project setup. The scoring, the API client and the tests
-come next.
+One rule shapes the design: **the lists are right, or there are none.** A wrong list looks
+just like a right one, so when the program can't be sure, it stops and says why.
 
-## Setup
+## Use it
 
-Needs Node 22.18 or newer.
+Needs Node 22.18 or newer, which runs TypeScript directly. There are no runtime dependencies.
 
 ```sh
 npm install
-cp .env.example .env   # then put the API key in .env
+npm run check                                 # formatting, types and tests
+
+npm run cli -- mock runs/a                    # our own unreliable API, on this machine
+npm run cli -- replay runs/a                  # the same report, from the saved replies
+npm run cli -- scores runs/a                  # the lists and every score, as JSON
 ```
 
-The key is read from the environment only. `.env` and every saved API reply (`runs/`) are
-git-ignored.
+For the real API, copy `.env.example` to `.env` and fill in the address and the key.
+
+```sh
+npm run cli -- collect runs/live --live
+npm run cli -- submit runs/live --confirm <digest> --live   # uses one of the attempts
+```
+
+`.env` and `runs/` are git-ignored.
+
+## How it works
+
+```text
+reading -> record -> answer -> retry + collect -> score -> report -> ticket
+                       ^
+      port: http (the real API), folder (saved replies), mock (our own API)
+```
+
+The top row decides everything and does no I/O. `collect` is a state machine: it takes a
+reply and the time so far, and gives the next request or the end. The ports below only carry
+that out, so the same code runs against the real API, a saved run or a fake one.
+
+What always holds, and what holds it:
+
+- **Bad data is never confused with a bad reply.** A reading is valid, missing or malformed.
+  A renamed or nested field is none of those: it means we don't know the format, so the page
+  is asked for again, and never scored as if the reading were missing.
+- **Pages must add up.** A read counts only when it holds as many different patients as the
+  API said, on the pages it said.
+- **One read isn't trusted.** The list is read four times. A value is used only if at least
+  two reads gave it and none gave another. It counts as missing only if every read lacks it.
+- **Every way of failing has a decision.** Replies are one closed union, and the compiler
+  rejects a `switch` that forgets a case. Waits double up to a minute, a wait the API asks for
+  is obeyed, and tries, waits and the whole run have limits.
+- **Stages can't be skipped.** Only a complete dataset makes a report, only a report makes a
+  ticket, and only a ticket confirmed by its digest is submitted. `tests/types.test.ts` holds
+  the shortcuts that must not compile.
+- **Every reply is saved before it is read,** so any run can be told again without the API.
+- **A submission is sent once.** A timeout or a 500 is called unknown, since it may have
+  counted, and the same folder can't be sent again.
+- **The key goes only to the https address you set.** Redirects aren't followed, and the key
+  is held in a private field that doesn't print.
+
+[GAPS.md](GAPS.md) lists what the brief leaves open and what I chose.
+
+## How I verified this
+
+**Against the real API**
+
+- Read, never submitted. The program read the list four times in one run, the Rust version
+  below did the same, and one more read used the API's smaller default page. All nine reads
+  gave the same records and the same three lists.
+- The API sent 429, 502, 503, a reply in a second format and, once, a web page asking if this
+  was a browser. The program asked again after each of the first four, and stopped at the last
+  without giving lists. Soon after, the same request was answered as usual.
+
+**Edge cases I tried on purpose**
+
+- Every boundary of every band, blood pressures whose halves fall in different stages, and
+  each invalid value the brief names, sent through the whole program rather than straight to
+  the scoring functions.
+- 1,000 simulated APIs, each with about 50 patients and its own mix of failures, odd shapes,
+  shuffled pages and dropped readings. The patients are built from the scores they should get,
+  so the right answer doesn't come from the code being tested. About 800 finish, all with the
+  right lists, and the rest stop and give none.
+- Timeouts, dropped connections, half a body, an endless body and redirects, over real sockets.
+
+**Two implementations**
+
+- I had this built in Rust first and then ported. On the saved real replies the two give the
+  same scores byte for byte. On 3,000 simulated APIs they finish or stop on the same ones,
+  with the same reports.
+- A third scorer, in Python and written separately, gives the same three lists from the real
+  replies.
+
+**Do the tests notice?**
+
+- I had the code broken on purpose in 14 ways, such as `> 65` made `>= 65`, reading the list
+  once instead of four times, or following redirects. Each one failed at least one test.
+
+**With more time**
+
+- Agree with whoever owns the API on impossible values. A temperature of 38.6 is probably
+  Celsius, and today it scores as normal and is shown for a person to look at.
+- Read the API's second format instead of asking again. It doesn't say if there is a next
+  page, so I'd want its documentation first.
+- Run it on a schedule against the real API, to learn how often readings change between reads.
+
+## AI usage
+
+AI wrote the code. I directed it by talking: what to build, which rules to keep, when the real
+API could be called.
+
+- **ChatGPT** wrote a first version in Rust.
+- **Claude** (Claude Code) reviewed it, rebuilt it in Rust, ported it to TypeScript, and wrote
+  the tests and these documents.
+- **My calls:** build and prove it in Rust before porting; list the gaps in the brief instead
+  of quietly filling them; score impossible values by the rules and show them; count numbers
+  sent as text; and give no lists when a reading keeps changing.
+
+**What the AI got wrong**
+
+- **The wait was in the wrong place.** The program obeyed the standard `Retry-After` header,
+  and its tests passed. The first real read showed the API puts the wait in the reply's body
+  instead, so the program had been ignoring it and guessing. The saved replies made that
+  visible: five 429s in a row, each saying how long to wait. It now reads both.
+- **A renamed field was scored as a missing one.** In the first version, a page with
+  `vitals: { temperature }` gave those patients 0 for temperature, listed them as bad data and
+  reported success. Feeding odd shapes to a fake API showed it. A field we don't know now stops
+  the run.
