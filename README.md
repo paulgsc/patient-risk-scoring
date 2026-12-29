@@ -73,9 +73,9 @@ wrote did all the checking below, so judge it as that.
 
 **The result**
 
-- One submission, the first of three: 100 out of 100. Claude's prediction, written just
-  before sending and 90% sure, was the same score, the same three marks and nothing listed as
-  wrong.
+- One submission, the first of three: 100 out of 100. Just before sending, Claude expected 100
+  and a pass with all three lists right, and was about 90% sure. It told the owner only
+  afterwards, so nothing outside Claude's own working shows that prediction came first.
 - What that doesn't show: the real data had none of the hard cases in [GAPS.md](GAPS.md), so
   those rules were never marked. A 28-line script, run on the same saved replies, gives the
   same three lists. The rest of this program is for the days the API is worse than it was.
@@ -158,5 +158,8 @@ level, by talking, and didn't read a line of the code.
   `vitals: { temperature }` gave those patients 0 for temperature, listed them as bad data and
   reported success. Claude found it by feeding odd shapes to a fake API. A field we don't know now stops
   the run.
+- **Claude didn't show its prediction before sending.** The owner had asked for one, to check
+  the result against. Claude kept it to itself, sent, and then showed it beside the result
+  with more detail than it had predicted.
 - **Claude gave the owner too much credit.** The first draft of this page said "I" for work Claude
   had done, and listed the three rules as the owner's own. The owner had it corrected.
