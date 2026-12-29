@@ -62,31 +62,28 @@ What always holds, and what holds it:
 - **The key goes only to the https address you set.** Redirects aren't followed, and the key
   is held in a private field that doesn't print.
 
-[GAPS.md](GAPS.md) lists what the brief leaves open and what I chose.
+[GAPS.md](GAPS.md) lists what the brief leaves open and what the program does about it.
 
 ## How I verified this
 
-**By hand: nothing**
-
-I didn't check any score or list by hand, and I didn't review the code line by line. That was
-the point: I wanted to find out whether AI, directed only by talking, could get this right in
-the three attempts allowed. Everything below was done by AI and by the programs it wrote, so
-judge it as that. What a person would have caught and these checks didn't is what I want to
-learn from the result.
+**By hand: nothing.** No person checked a score, a list or a line of this code. The repository's
+owner made decisions and never read the code. The aim was to find out whether AI, guided only by
+talking, could get this right within the three attempts allowed. Claude and the programs it
+wrote did all the checking below, so judge it as that.
 
 **The result**
 
-- One submission, the first of three: 100 out of 100. The prediction written down just before
-  it was the same score, the same three marks and nothing listed as wrong.
+- One submission, the first of three: 100 out of 100. Claude's prediction, written just
+  before sending and 90% sure, was the same score, the same three marks and nothing listed as
+  wrong.
 - What that doesn't show: the real data had none of the hard cases in [GAPS.md](GAPS.md), so
   those rules were never marked. A 28-line script, run on the same saved replies, gives the
   same three lists. The rest of this program is for the days the API is worse than it was.
 
 **Against the real API**
 
-- The program read the list four times in one run, the Rust version
-  below did the same, and one more read used the API's smaller default page. All nine reads
-  gave the same records and the same three lists.
+- The program read the list four times in one run, the Rust version below did the same, and
+  one more read used the API's smaller default page. All nine reads gave the same records and the same three lists.
 - The API sent 429, 502, 503, a reply in a second format and, once, a web page asking if this
   was a browser. The program asked again after each of the first four, and stopped at the last
   without giving lists. Soon after, the same request was answered as usual.
@@ -100,21 +97,22 @@ learn from the result.
   shuffled pages and dropped readings. The patients are built from the scores they should get,
   so the right answer doesn't come from the code being tested. About 800 finish, all with the
   right lists, and the rest stop and give none.
-- Timeouts, dropped connections, half a body, a body that is too large and redirects, over real sockets.
+- Timeouts, dropped connections, half a body, a body that is too large and redirects,
+  over real sockets.
 
 **Two implementations** (the other two programs and the real replies aren't in this repository)
 
-- I had this built in Rust first and then ported. On the saved real replies the two give the
+- Claude built this in Rust first and then ported it. On the saved real replies the two give the
   same scores byte for byte. On 3,000 simulated APIs they finish or stop on the same ones,
   with the same reports.
-- A third scorer, in Python and written separately, gives the same three lists from the real
-  replies.
+- A third scorer, also by Claude, in Python and written separately, gives the same three lists
+  from the real replies.
 
 **Do the tests notice?**
 
-- I had the code broken on purpose in 14 ways, such as `> 65` made `>= 65`, reading the list
+- Claude broke the code on purpose in 14 ways, such as `> 65` made `>= 65`, reading the list
   once instead of four times, or following redirects. Each one failed at least one test.
-- Then a second AI, given only the brief and the repository, tried its own breaks. The tests
+- Then a second Claude, given only the brief and the repository, tried its own breaks. The tests
   missed several: a renamed key header, a wrong path, and a command that sent twice. The code
   was right, but nothing would have noticed if it weren't. Tests now cover all of those.
 
@@ -123,28 +121,42 @@ learn from the result.
 - Agree with whoever owns the API on impossible values. A temperature of 38.6 is probably
   Celsius, and today it scores as normal and is shown for a person to look at.
 - Read the API's second format instead of asking again. It doesn't say if there is a next
-  page, so I'd want its documentation first.
+  page, so its documentation comes first.
 - Run it on a schedule against the real API, to learn how often readings change between reads.
 
 ## AI usage
 
-AI wrote the code. I directed it by talking: what to build, which rules to keep, when the real
-API could be called.
+Almost all of this is AI's work, and Claude drove it. The owner worked only at the decision
+level, by talking, and didn't read a line of the code.
 
-- **ChatGPT** wrote a first version in Rust.
-- **Claude** (Claude Code) reviewed it, rebuilt it in Rust, ported it to TypeScript, and wrote
-  the tests and these documents.
-- **My calls:** build and prove it in Rust before porting; list the gaps in the brief instead
-  of quietly filling them; score impossible values by the rules and show them; count numbers
-  sent as text; and give no lists when a reading keeps changing.
+| Who                      | What                                                                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **ChatGPT**              | A first version in Rust                                                                                                                                   |
+| **Claude** (Claude Code) | Reviewed that version and rebuilt it; the design, all the code and tests here, the checks, the calls to the real API, the submission, and these documents |
+| **The owner**            | Supplied the brief and the API key, made this repository, and gave the guidance below                                                                     |
+
+**The owner's guidance**
+
+- Build it in Rust first, then port it to TypeScript one to one once it holds up. Submit the
+  TypeScript, and keep the Rust as a check.
+- Look for the ways it can fail that the brief doesn't name, and list them. The question that
+  began it: "What other non-happy outcomes are we not accounting for?"
+- Leave the real API alone until told. Later: read it, and later still, submit once.
+- Yes to three rules that Claude proposed: score impossible values and show them, count numbers
+  sent as text, and give no lists when a reading keeps changing.
+- One correction. After the first real read, Claude said those three rules had turned out not to
+  matter. The owner: they may well matter, they just didn't come up in that sample.
+- Predict the score before submitting, and say here exactly who did what.
 
 **What the AI got wrong**
 
-- **The wait was in the wrong place.** The program obeyed the standard `Retry-After` header,
+- **Claude looked for the wait in the wrong place.** The program obeyed the standard `Retry-After` header,
   and its tests passed. The first real read showed the API puts the wait in the reply's body
   instead, so the program had been ignoring it and guessing. The saved replies made that
   visible: five 429s in a row, each saying how long to wait. It now reads both.
-- **A renamed field was scored as a missing one.** In the first version, a page with
+- **ChatGPT's version scored a renamed field as a missing one.** A page with
   `vitals: { temperature }` gave those patients 0 for temperature, listed them as bad data and
-  reported success. Feeding odd shapes to a fake API showed it. A field we don't know now stops
+  reported success. Claude found it by feeding odd shapes to a fake API. A field we don't know now stops
   the run.
+- **Claude gave the owner too much credit.** The first draft of this page said "I" for work Claude
+  had done, and listed the three rules as the owner's own. The owner had it corrected.

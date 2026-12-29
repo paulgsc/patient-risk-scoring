@@ -1,6 +1,8 @@
 # Gaps
 
-What the brief doesn't settle, what I chose, and why it matters. Most tests for the rules
+What the brief doesn't settle, what the program does, and why it matters. Claude found these and
+proposed the rules. The owner approved the ones for impossible values, numbers sent as text and
+readings that keep changing. Most tests for the rules
 have names that begin with `gap:`.
 
 ## Rules the brief leaves open
